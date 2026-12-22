@@ -129,3 +129,7 @@ ignore = ["PLW2901",  # redefined-loop-name
 
 [tool.ruff.lint.pylint]
 max-args = 20
+
+[tool.uv]
+fork-strategy = "requires-python"
+exclude-newer = "7 days"
