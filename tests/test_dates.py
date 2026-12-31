@@ -3,7 +3,7 @@ from datetime import datetime as dt
 import pandas as pd
 import pytest
 
-from fmu.ensemble.util.dates import _fallback_date_roll, date_range
+from fmu.ensemble.util.dates import _fallback_date_roll, date_range, unionize_smry_dates
 
 # These tests are duplicated from https://github.com/equinor/res2df/blob/master/tests/test_summary.py
 
@@ -241,3 +241,13 @@ def test_date_range_pandas_3(start, end, freq, expected):
     """Pandas >= 3 has no year-2262 limitation and uses native pandas.date_range,
     which does not add off-boundary endpoints."""
     assert date_range(start, end, freq) == expected
+
+
+@pytest.mark.parametrize("freq", ["first", "last", "monthly", "report", "raw"])
+def test_unionize_ignores_empty_realizations(freq):
+    dates = [[dt(2020, 2, 3), dt(2020, 3, 2)], [dt(2019, 5, 1)]]
+    with_empty = [[], dates[0], [], dates[1]]
+    assert unionize_smry_dates(with_empty, freq, True) == unionize_smry_dates(
+        dates, freq, True
+    )
+    assert unionize_smry_dates([[], []], freq, True) == []

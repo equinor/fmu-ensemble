@@ -61,6 +61,8 @@ def unionize_smry_dates(eclsumsdates, freq, normalize, start_date=None, end_date
     Return:
         list of datetime.date
     """
+    # Realizations without report steps contribute no dates to the union.
+    eclsumsdates = [dates for dates in (eclsumsdates or []) if len(dates)]
     if not eclsumsdates:
         return []
 
