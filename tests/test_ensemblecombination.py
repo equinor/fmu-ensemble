@@ -1,6 +1,7 @@
 """Testing linear combinations of ensemble."""
 
 import os
+from unittest.mock import Mock
 
 import pandas as pd
 import pytest
@@ -157,6 +158,30 @@ def test_ensemblecomb_observations():
     assert mis.groupby("REAL")["L2"].sum().sort_values().index.values[0] == 4
     # (this is the same as the representative realization for mean as
     # found in test_observations.py::test_virtual_observations)
+
+
+@pytest.mark.parametrize("operation, expected", [("add", 12.0), ("sub", 8.0)])
+def test_summary_only_includes_shared_realizations(operation, expected):
+    """Align realization membership without dropping missing summary values."""
+    dates = pd.date_range("2020-01-01", periods=2)
+    left = Mock()
+    left.get_realindices.return_value = [0, 1]
+    left.get_smry.return_value = pd.DataFrame(
+        {"REAL": [0, 1, 1], "DATE": dates[[0, 0, 1]], "FOPT": [4.0, 10.0, None]}
+    )
+    right = Mock()
+    right.get_realindices.return_value = [1, 2]
+    right.get_smry.return_value = pd.DataFrame(
+        {"REAL": [1, 1, 2], "DATE": dates[[0, 1, 1]], "FOPT": [2.0, 3.0, 5.0]}
+    )
+    combined = ensemble.EnsembleCombination(ref=left, **{operation: right})
+
+    summary = combined.get_smry(column_keys="FOPT")
+
+    assert list(summary["REAL"]) == [1, 1]
+    assert list(summary["DATE"]) == list(dates)
+    assert summary.loc[0, "FOPT"] == expected
+    assert pd.isna(summary.loc[1, "FOPT"])
 
 
 def test_ensemblecombination_sparse():
