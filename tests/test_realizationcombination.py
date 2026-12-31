@@ -136,3 +136,12 @@ def test_manual_aggregation():
 
     # Commutativity proof:
     assert mean["parameters"]["RMS_SEED"] == manualmean["parameters"]["RMS_SEED"]
+
+
+def test_zero_weight_realization():
+    ref = ensemble.VirtualRealization(data={"npv.txt": 12.0})
+    other = ensemble.VirtualRealization(data={"npv.txt": 8.0})
+
+    assert (0 * ref).get_df("npv.txt") == 0
+    assert (ref * 0.0 + other).get_df("npv.txt") == 8
+    assert ((ref + other) * 0).get_df("npv.txt") == 0
