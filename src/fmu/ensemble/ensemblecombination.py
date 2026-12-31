@@ -184,7 +184,8 @@ class EnsembleCombination:
 
         Returns:
             pd.DataFrame. Indexed by rows, has at least the columns REAL
-                and DATE if not empty.
+                and DATE if not empty. Only realizations shared by the
+                operands are included.
         """
         if isinstance(time_index, str):
             time_index = self.get_smry_dates(time_index)
@@ -203,6 +204,9 @@ class EnsembleCombination:
                 time_index=time_index, column_keys=column_keys
             ).set_index(indexlist)
             result = result.sub(otherdf)
+        if self.add or self.sub:
+            shared = result.index.get_level_values("REAL").isin(self.get_realindices())
+            result = result.loc[shared]
         return result.reset_index()
 
     def get_smry_stats(self, column_keys=None, time_index="monthly"):
