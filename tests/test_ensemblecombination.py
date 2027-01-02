@@ -211,3 +211,15 @@ def test_ensemblecombination_sparse():
     assert "FWIR" in ior.get_df("unsmry--yearly").columns
     assert "FWIR" not in vref.get_df("unsmry--yearly").columns
     assert "FWIR" not in (ior - vref)["unsmry--yearly"].columns
+
+
+def test_zero_weight_ensemble():
+    ref = ensemble.VirtualEnsemble()
+    ref.append("npv.txt", pd.DataFrame({"REAL": [2, 7], "npv": [6.0, 10.0]}))
+    ref.update_realindices()
+
+    scaled = (0 * ref).get_df("npv.txt")
+    assert list(scaled["REAL"]) == [2, 7]
+    assert list(scaled["npv"]) == [0.0, 0.0]
+    assert list((ref * 0.0 + ref).get_df("npv.txt")["npv"]) == [6.0, 10.0]
+    assert list(((ref + ref) * 0).get_df("npv.txt")["npv"]) == [0.0, 0.0]

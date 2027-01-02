@@ -36,10 +36,7 @@ class EnsembleCombination:
 
         """
         self.ref = ref
-        if scale:
-            self.scale = scale
-        else:
-            self.scale = 1
+        self.scale = 1 if scale is None else scale
 
         if add:
             self.add = add
