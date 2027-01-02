@@ -324,6 +324,33 @@ def test_volumetric_rates():
     assert all(np.isfinite(fopr["FOPR"]))
 
 
+@pytest.mark.parametrize(
+    ("unit", "intervals"),
+    [
+        ("days", [0.25, 1.5, 29.5]),
+        ("months", [0.25 / 29, 1.5 / 29, 1 + 0.5 / 31]),
+        ("years", [0.25 / 366, 1.5 / 366, 1 / 12 + 0.5 / 366]),
+    ],
+)
+def test_volumetric_rates_fractional_days(unit, intervals):
+    """Integrating forward rates over subdaily and calendar intervals recovers volume."""
+    dates = [
+        datetime.datetime(2024, 2, 27, 6),
+        datetime.datetime(2024, 2, 27, 12),
+        datetime.datetime(2024, 2, 29),
+        datetime.datetime(2024, 3, 29, 12),
+    ]
+    real = ensemble.VirtualRealization()
+    real.append(
+        "share/results/tables/unsmry--raw.csv",
+        pd.DataFrame({"DATE": dates, "FOPT": [0, 6, 42, 750]}),
+    )
+
+    rates = real.get_volumetric_rates("FOPT", time_index=dates, time_unit=unit)
+    np.testing.assert_allclose(rates["FOPR"].iloc[:-1] * intervals, [6, 36, 708])
+    assert rates["FOPR"].iloc[-1] == 0
+
+
 def test_glob_smry_keys():
     """Test the globbing function for virtual realization"""
     empty_vreal = ensemble.VirtualRealization()

@@ -2,9 +2,10 @@
 
 import calendar
 import logging
+from datetime import timedelta
 
-import dateutil
 import pandas as pd
+from dateutil.relativedelta import relativedelta
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,9 @@ def compute_volumetric_rates(realization, column_keys, time_index, time_unit):
     either daily, monthly or yearly rates. These will sum up to the
     cumulative as long as you multiply with the correct number
     of days, months or year between each consecutive date index.
-    Month lengths and leap years are correctly handled.
+    Subdaily intervals contribute fractional days. For months and years,
+    count whole calendar months first, then scale the remaining days
+    by the length of the ending month or year.
 
     The returned dataframe is indexed by DATE.
 
@@ -68,54 +71,28 @@ def compute_volumetric_rates(realization, column_keys, time_index, time_unit):
     # valid from that date until the next date.
     diff_cum = cum_df.diff().shift(-1).fillna(value=0)
 
-    if time_unit:
-        # Calculate the relative timedelta between consecutive
-        # DateIndices. relativedeltas are correct in terms
-        # of number of years and number of months, but it will
-        # only give us integer months, and then leftover days.
-        rel_deltas = [
-            dateutil.relativedelta.relativedelta(t[1], t[0])
-            for t in zip(diff_cum.index, diff_cum.index[1:], strict=False)
-        ]
-        whole_days = [
-            (t[1] - t[0]).days
-            for t in zip(diff_cum.index, diff_cum.index[1:], strict=False)
-        ]
-        # Need to know which years are leap years for our index:
-        dayspryear = [
-            365 if not calendar.isleap(x.year) else 366
-            for x in pd.to_datetime(diff_cum.index[1:])
-        ]
-        # Float-contribution to years from days:
-        days = [
-            t[0] / float(t[1])
-            for t in zip([r.days for r in rel_deltas], dayspryear, strict=False)
-        ]
-        floatyearsnodays = [r.years + r.months / 12.0 for r in rel_deltas]
-        floatyears = [x + y for x, y in zip(floatyearsnodays, days, strict=False)]
+    if time_unit and not diff_cum.empty:
+        dates = diff_cum.index
+        day = timedelta(days=1)
+        if time_unit == "days":
+            intervals = (dates[1:] - dates[:-1]) / day
+        else:
+            intervals = []
+            for start, end in zip(dates[:-1], dates[1:], strict=True):
+                delta = relativedelta(end, start)
+                months = delta.years * 12 + delta.months
+                # Subtract only whole months to retain the time of day.
+                anchor = start + relativedelta(months=months) if months else start
+                remaining_days = (end - anchor) / day
+                if time_unit == "months":
+                    days_in_month = calendar.monthrange(end.year, end.month)[1]
+                    intervals.append(months + remaining_days / days_in_month)
+                else:
+                    days_in_year = 366 if calendar.isleap(end.year) else 365
+                    intervals.append(months / 12 + remaining_days / days_in_year)
 
-        # Calculate month-difference:
-        floatmonthsnodays = [r.years * 12.0 + r.months for r in rel_deltas]
-        # How many days pr. month? We check this for the right
-        # end of the relevant time interval.
-        daysprmonth = [
-            calendar.monthrange(t.year, t.month)[1] for t in diff_cum.index[1:]
-        ]
-        days = [
-            t[0] / float(t[1])
-            for t in zip([r.days for r in rel_deltas], daysprmonth, strict=False)
-        ]
-        floatmonths = [x + y for x, y in zip(floatmonthsnodays, days, strict=False)]
-
-        diff_cum["DAYS"] = whole_days + [0]
-        diff_cum["MONTHS"] = floatmonths + [0]
-        diff_cum["YEARS"] = floatyears + [0]
-        for vec in column_keys:
-            diff_cum[vec] = diff_cum[vec] / diff_cum[time_unit.upper()]
-        # Drop temporary columns
-        diff_cum.drop(["DAYS", "MONTHS", "YEARS"], inplace=True, axis=1)
-        # Set NaN at the final row to zero
-        diff_cum.fillna(value=0, inplace=True)
+        # The final row has zero volume and no following interval.
+        diff_cum = diff_cum.div([*intervals, 1], axis="index").fillna(0)
 
     # Translate the column vectors, 'FOPT' -> 'FOPR' etc.
     rate_names = []
